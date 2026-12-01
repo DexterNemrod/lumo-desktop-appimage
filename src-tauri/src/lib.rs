@@ -53,3 +53,66 @@ pub const LUMO_URL: &str = match option_env!("LUMO_URL") {
 pub fn e2e_testing_enabled() -> bool {
     std::env::var_os("LUMO_E2E_TESTING").is_some_and(|v| !v.is_empty())
 }
+
+fn lumo_service_origin(lumo_url: &str, service: &str) -> Result<url::Origin, String> {
+    let mut url = url::Url::parse(lumo_url).map_err(|e| format!("LUMO_URL is not a URL: {e}"))?;
+    let host = url.host_str().ok_or("LUMO_URL has no host")?;
+    let domain = host
+        .strip_prefix("lumo.")
+        .ok_or_else(|| format!("expected a 'lumo.' host in LUMO_URL, got '{host}'"))?;
+
+    match domain {
+        "proton.me" | "proton.black" | "proton.dev" => {}
+        env if env.ends_with(".proton.black") => {}
+        other => return Err(format!("unknown Proton environment '{other}'")),
+    }
+
+    let host = format!("{service}.{domain}");
+    url.set_host(Some(&host))
+        .map_err(|e| format!("invalid service host: {e}"))?;
+    Ok(url.origin())
+}
+
+#[cfg(test)]
+mod environment_tests {
+    use super::lumo_service_origin;
+
+    #[test]
+    fn service_origins_preserve_the_scheme_and_port() {
+        for (lumo, account, api) in [
+            (
+                "https://lumo.proton.dev:8443/u/0?x=1#fragment",
+                "https://account.proton.dev:8443",
+                "https://lumo-api.proton.dev:8443",
+            ),
+            (
+                "http://lumo.proton.dev:8080",
+                "http://account.proton.dev:8080",
+                "http://lumo-api.proton.dev:8080",
+            ),
+            (
+                "https://lumo.proton.me:443",
+                "https://account.proton.me",
+                "https://lumo-api.proton.me",
+            ),
+            (
+                "https://lumo.qa.proton.black:8443",
+                "https://account.qa.proton.black:8443",
+                "https://lumo-api.qa.proton.black:8443",
+            ),
+        ] {
+            assert_eq!(
+                lumo_service_origin(lumo, "account")
+                    .unwrap()
+                    .ascii_serialization(),
+                account
+            );
+            assert_eq!(
+                lumo_service_origin(lumo, "lumo-api")
+                    .unwrap()
+                    .ascii_serialization(),
+                api
+            );
+        }
+    }
+}

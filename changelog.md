@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.11]
+
+### Changed
+
+- Zendesk: improve approval ux
+ 
+### Fixed
+
+- Scheduled tasks: Tool search offers tools from the task's attached connectors
+- Connectors: Paging through long tool results returns the full requested page size.
+
 ## [0.5.10]
 
 ### Added

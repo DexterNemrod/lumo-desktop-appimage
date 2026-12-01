@@ -5,8 +5,8 @@ use serde_json::json;
 pub fn definition() -> ToolDefinition {
     ToolDefinition {
         name: "tool_results__read".into(), title: None,
-        description: "Read a bounded page of a previously completed tool's output using its result_id. This never reruns the original tool, including writes. Offsets are UTF-8 bytes; follow next_offset until null. References expire on logout, restart or cache eviction. If unavailable, narrow a read-only source query; never repeat a write to recover output.".into(),
-        input_schema: json!({"type":"object","properties":{"result_id":{"type":"string"},"offset":{"type":"integer","minimum":0,"default":0},"limit":{"type":"integer","minimum":513,"maximum":16000,"default":16000}},"required":["result_id"]}),
+        description: "Read a bounded page of a previously completed tool's output using its result_id. This never reruns the original tool, including writes. The limit counts UTF-8 content bytes, excluding the page header. Offsets are UTF-8 bytes; follow next_offset until null. References expire on logout, restart or cache eviction. If unavailable, narrow a read-only source query; never repeat a write to recover output.".into(),
+        input_schema: json!({"type":"object","properties":{"result_id":{"type":"string"},"offset":{"type":"integer","minimum":0,"default":0},"limit":{"type":"integer","minimum":1,"maximum":16000,"default":16000}},"required":["result_id"]}),
         policy: Default::default(),
         read_only: Some(true),
         open_world: None,
@@ -103,7 +103,12 @@ mod tests {
             .dispatch_with_access("tool_results", "read", input.clone(), true, true)
             .await
             .unwrap();
-        assert!(page.as_str().unwrap().len() <= 16_000);
+        let (header, body) = page.as_str().unwrap().split_once('\n').unwrap();
+        let metadata: Value = serde_json::from_str(header).unwrap();
+        let original = json!({"status":"updated","output":"🦀".repeat(20_000)}).to_string();
+        let end = original.floor_char_boundary(16_000);
+        assert_eq!(body, &original[..end]);
+        assert_eq!(metadata["next_offset"], end);
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         // A stale connector setting from an earlier version cannot disable a harness builtin.
         registry.set_connector_enabled("tool_results", false);

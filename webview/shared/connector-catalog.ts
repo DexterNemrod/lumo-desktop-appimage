@@ -4,7 +4,8 @@ import EXPERIMENTAL_CONNECTOR_PRESETS from './experimental-connector-presets.jso
  * Public description of the connectors this app knows how to set up.
  *
  * Shared by the settings page and the connector bridge, so the web app sees the same
- * categories the settings page groups by. Holds display data only: anything needed to
+ * categories the settings page groups by. Holds display data and the commands of local servers
+ * only: anything needed to
  * authorize a connector (scopes, client ids, secrets, headers) stays in the settings page and
  * must never be added here, because the bridge hands this catalog to the Lumo web app.
  */
@@ -43,6 +44,13 @@ export interface ConnectorCatalogEntry {
   description: string;
   /** Endpoint of an HTTP MCP server. */
   url?: string;
+  /**
+   * Command that starts a local (stdio) MCP server, with `args` on the next line. The desktop
+   * vouches for it only at a version `src-tauri/src/tools/connectors/mcp/preset.rs` was audited
+   * for, so changing the version needs that file checked too.
+   */
+  command?: string;
+  args?: string[];
 }
 
 export const CONNECTOR_CATEGORIES: ConnectorCategory[] = [
@@ -190,6 +198,8 @@ export const FEATURED_MCP_SERVERS: ConnectorCatalogEntry[] = [
     name: 'Zendesk',
     description:
       'Search tickets and Help Center articles using your own Zendesk permissions (Support & Guide APIs).',
+    command: 'npx',
+    args: ['-y', '@fruggr/zendesk-mcp-server@3.3.0'],
   },
   {
     id: 'mcp-grafana',

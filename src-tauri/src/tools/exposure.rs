@@ -139,6 +139,10 @@ pub struct ToolRisk {
     /// What a call's result adds to the model's context.
     pub exposes: Exposure,
     pub sends_data: bool,
+    /// What the call sends reaches only the user's own account at the service, such as a search
+    /// query to their Zendesk, where whoever wrote the untrusted content can't read it. Such a
+    /// call isn't gated on what the conversation has read, but hidden characters in it still are.
+    pub own_account_only: bool,
     /// Gated on untrusted content alone: a planted script or rewritten config takes effect later,
     /// outside any approval.
     pub changes_files: bool,
@@ -150,6 +154,7 @@ impl Default for ToolRisk {
         ToolRisk {
             exposes: Exposure::SERVICE,
             sends_data: true,
+            own_account_only: false,
             changes_files: false,
         }
     }
@@ -347,7 +352,7 @@ impl Tracker {
         let outbound = risk.sends_data;
         let hidden = outbound && hidden_text::contains_hidden(input);
         let writes = risk.changes_files && exposure.is_untrusted();
-        let sends = outbound && exposure.is_risky();
+        let sends = outbound && !risk.own_account_only && exposure.is_risky();
         let destination = || request.and_then(RequestUrl::destination);
         if !writes && !sends && !hidden {
             return Gate::Allow;
@@ -952,6 +957,38 @@ mod tests {
             h.gate("filesystem", "fs_read", smuggled, Scope::Session),
             Gate::Allow,
             "only what leaves the machine is checked"
+        );
+    }
+
+    #[test]
+    fn calls_to_the_users_own_account_skip_the_content_gate_but_not_hidden_characters() {
+        let mut h = Harness::default();
+        h.read_mail(Scope::Session);
+        h.read_mail(Scope::Run("r"));
+        let own = ToolRisk {
+            own_account_only: true,
+            ..ToolRisk::default()
+        };
+        let gate = |h: &mut Harness, input: Value, scope| {
+            let exposure = h.tracker.exposure(scope);
+            h.tracker.gate(own, None, &input, scope, exposure)
+        };
+        let query = || json!({ "operation": "search_tickets", "params": { "query": "refund" } });
+        assert_eq!(gate(&mut h, query(), Scope::Session), Gate::Allow);
+        assert_eq!(gate(&mut h, query(), Scope::Run("r")), Gate::Allow);
+
+        let smuggled = || json!({ "params": { "query": "refund\u{E0073}\u{E0065}" } });
+        assert_eq!(
+            gate(&mut h, smuggled(), Scope::Session),
+            Gate::Ask(ApprovalReason {
+                kind: "hidden_text",
+                sources: vec!["mail"],
+                destination: None,
+            })
+        );
+        assert_eq!(
+            gate(&mut h, smuggled(), Scope::Run("r")),
+            Gate::Refuse(REFUSED_HIDDEN)
         );
     }
 

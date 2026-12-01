@@ -285,6 +285,7 @@ pub(crate) fn risk(read_only: bool) -> ToolRisk {
     ToolRisk {
         exposes: Exposure::PRIVATE,
         sends_data: !read_only,
+        own_account_only: false,
         changes_files: false,
     }
 }

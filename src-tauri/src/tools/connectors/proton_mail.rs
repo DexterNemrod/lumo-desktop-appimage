@@ -339,6 +339,7 @@ pub(crate) fn risk(tool_name: &str) -> ToolRisk {
         "list_mailboxes" | "list_messages" | "search_messages" | "read_message" => ToolRisk {
             exposes: Exposure::MAIL,
             sends_data: false,
+            own_account_only: false,
             changes_files: false,
         },
         _ => ToolRisk {

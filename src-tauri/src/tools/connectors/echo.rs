@@ -70,6 +70,7 @@ impl Connector for EchoConnector {
         ToolRisk {
             exposes: Exposure::NONE,
             sends_data: false,
+            own_account_only: false,
             changes_files: false,
         }
     }

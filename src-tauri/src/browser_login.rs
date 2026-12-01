@@ -70,17 +70,7 @@ fn app_param(client_id: &str) -> Result<&str, String> {
 /// QA environments live at `lumo.<env>.proton.black`, and each one has its own account at
 /// `account.<env>.proton.black`, so any depth of subdomain under `proton.black` is accepted.
 pub(super) fn account_url(lumo_url: &str) -> Result<String, String> {
-    let url = url::Url::parse(lumo_url).map_err(|e| format!("LUMO_URL is not a URL: {e}"))?;
-    let host = url.host_str().ok_or("LUMO_URL has no host")?;
-    let domain = host
-        .strip_prefix("lumo.")
-        .ok_or_else(|| format!("expected a 'lumo.' host in LUMO_URL, got '{host}'"))?;
-
-    match domain {
-        "proton.me" | "proton.black" | "proton.dev" => Ok(format!("https://account.{domain}")),
-        env if env.ends_with(".proton.black") => Ok(format!("https://account.{env}")),
-        other => Err(format!("unknown Proton environment '{other}'")),
-    }
+    crate::lumo_service_origin(lumo_url, "account").map(|origin| origin.ascii_serialization())
 }
 
 /// Build the browser sign-in URL, which carries the user code and the encryption key.
@@ -502,6 +492,14 @@ mod tests {
         );
         assert!(account_url(crate::LUMO_URL).is_ok());
         assert!(account_url("https://lumo.example.com").is_err());
+    }
+
+    #[test]
+    fn account_host_preserves_the_development_port() {
+        assert_eq!(
+            account_url("https://lumo.proton.dev:8443").unwrap(),
+            "https://account.proton.dev:8443"
+        );
     }
 
     #[test]

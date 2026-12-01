@@ -126,17 +126,7 @@ fn is_account(url: &url::Url) -> bool {
 const ARTIFACT_SHELL_PATH: &str = "/lumo/v1/artifact-shell";
 
 fn is_lumo_api(url: &url::Url) -> bool {
-    crate::LUMO_URL
-        .parse::<url::Url>()
-        .ok()
-        .and_then(|lumo| lumo.host_str().map(str::to_owned))
-        .and_then(|host| host.strip_prefix("lumo.").map(str::to_owned))
-        .and_then(|domain| {
-            format!("https://lumo-api.{domain}")
-                .parse::<url::Url>()
-                .ok()
-        })
-        .is_some_and(|api| api.origin() == url.origin())
+    crate::lumo_service_origin(crate::LUMO_URL, "lumo-api").is_ok_and(|api| api == url.origin())
 }
 
 /// Whether an account URL is the web app reporting that the session has ended.
@@ -444,6 +434,26 @@ mod tests {
     fn other_account_links_open_in_the_browser() {
         assert_eq!(classify_str(&account("/lumo")), Navigation::Browser);
         assert_eq!(classify_str(&account("/dashboard")), Navigation::Browser);
+    }
+
+    #[test]
+    fn account_and_api_origins_require_the_configured_port() {
+        let mut account = url::Url::parse(&account("/authorize?app=proton-lumo")).unwrap();
+        let mut api = url::Url::parse(&format!(
+            "{}/lumo/v1/artifact-shell",
+            crate::LUMO_URL.replace("//lumo.", "//lumo-api.")
+        ))
+        .unwrap();
+        let other_port = if account.port_or_known_default() == Some(8443) {
+            9443
+        } else {
+            8443
+        };
+        account.set_port(Some(other_port)).unwrap();
+        api.set_port(Some(other_port)).unwrap();
+
+        assert_eq!(classify(&account), Navigation::Browser);
+        assert_eq!(classify(&api), Navigation::Browser);
     }
 
     #[test]

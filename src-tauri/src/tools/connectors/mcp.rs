@@ -2,6 +2,7 @@ mod catalog;
 mod config;
 mod credentials;
 mod migrations;
+mod preset;
 mod tool_cache;
 
 pub use config::{
@@ -144,6 +145,7 @@ pub struct McpConnector {
     credentials: RwLock<CredentialState>,
     call_timeout: Duration,
     catalog: bool,
+    preset: Option<&'static preset::StdioPreset>,
 }
 
 impl McpConnector {
@@ -154,6 +156,7 @@ impl McpConnector {
         credentials: CredentialState,
     ) -> Self {
         let catalog = catalog::is_catalog_server(&config);
+        let preset = catalog.then(|| preset::stdio_preset(&config)).flatten();
         let tools = Self::cached_tools(&config.id, tool_cache.as_ref(), catalog);
         Self {
             id: connector_id(&config.id),
@@ -165,6 +168,7 @@ impl McpConnector {
             credentials: RwLock::new(credentials),
             call_timeout: DEFAULT_CALL_TIMEOUT,
             catalog,
+            preset,
         }
     }
 
@@ -865,6 +869,11 @@ impl Connector for McpConnector {
             tools.iter().find(|tool| tool.name == tool_name),
             self.catalog,
         )
+    }
+
+    fn reads_only(&self, tool_name: &str, input: &Value) -> bool {
+        self.preset
+            .is_some_and(|preset| preset.reads_only(tool_name, input))
     }
 
     fn descriptor(&self) -> ConnectorDescriptor {

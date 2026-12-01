@@ -73,6 +73,10 @@ impl Connector for ConnectorHandle {
         self.inner.risk(tool_name)
     }
 
+    fn reads_only(&self, tool_name: &str, input: &Value) -> bool {
+        self.inner.reads_only(tool_name, input)
+    }
+
     fn request_url(&self, tool_name: &str, input: &Value) -> Option<RequestUrl> {
         self.inner.request_url(tool_name, input)
     }
@@ -617,7 +621,10 @@ impl ToolRegistry {
             .get(connector_id)
             .ok_or_else(|| ToolError::UnknownConnector(connector_id.into()))?;
 
-        let risk = connector.risk(tool_name);
+        let mut risk = connector.risk(tool_name);
+        if connector.reads_only(tool_name, &input) {
+            risk.own_account_only = true;
+        }
         self.authorize(
             &connector,
             tool_name,
@@ -694,7 +701,12 @@ impl ToolRegistry {
             return Err(ToolError::NotReady(reason));
         }
 
-        let policy = self.get_tool_policy(connector_id, tool_name);
+        let policy = if connector.reads_only(tool_name, input) {
+            self.saved_tool_policy(connector_id, tool_name)
+                .unwrap_or(ToolPolicy::AutoApprove)
+        } else {
+            self.get_tool_policy(connector_id, tool_name)
+        };
         if policy == ToolPolicy::Disable {
             return Err(ToolError::ToolDisabled);
         }

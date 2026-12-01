@@ -278,6 +278,123 @@ fn dont_ask_again_on_a_card_auto_approves_but_never_overrides_untrusted_content(
 }
 
 #[derive(Default)]
+struct CountingGate(Mutex<Vec<(String, Option<&'static str>)>>);
+
+#[async_trait]
+impl ApprovalGate for CountingGate {
+    async fn request(
+        &self,
+        _connector_id: &str,
+        _tool_name: &str,
+        input: &Value,
+        reason: Option<&ApprovalReason>,
+        _conversation: Option<&str>,
+    ) -> ApprovalDecision {
+        let operation = input["operation"].as_str().unwrap_or_default().to_string();
+        self.0
+            .lock()
+            .unwrap()
+            .push((operation, reason.map(|r| r.kind)));
+        ApprovalDecision::Once
+    }
+}
+
+#[test]
+fn a_report_from_listed_reads_asks_nothing_but_writes_still_ask() {
+    let registry = ToolRegistry::new();
+    registry.register(
+        FakeConnector::new("mcp-zendesk")
+            .listing(&["zendesk_tickets"])
+            .reading(&["search_tickets", "get_ticket"]),
+    );
+    registry.register(FakeConnector::new("mcp-slack").listing(&["post"]));
+    let gate = Arc::new(CountingGate::default());
+    registry.set_approval_gate(gate.clone());
+    let call = |connector: &str, tool: &str, operation: &str, run: Option<&str>| {
+        block_on(registry.dispatch_with_transport(
+            connector,
+            tool,
+            json!({ "operation": operation, "params": {} }),
+            false,
+            false,
+            false,
+            CallContext {
+                run,
+                conversation: Some("a"),
+                ..Default::default()
+            },
+        ))
+    };
+    let asked = || std::mem::take(&mut *gate.0.lock().unwrap());
+
+    assert!(call("mcp-zendesk", "zendesk_tickets", "search_tickets", None).is_ok());
+    for _ in 0..30 {
+        assert!(call("mcp-zendesk", "zendesk_tickets", "get_ticket", None).is_ok());
+    }
+    assert_eq!(asked(), []);
+
+    assert!(call("mcp-zendesk", "zendesk_tickets", "add_public_comment", None).is_ok());
+    assert!(call("mcp-slack", "post", "", None).is_ok());
+    assert_eq!(
+        asked(),
+        [
+            ("add_public_comment".into(), Some("untrusted_content")),
+            ("".into(), Some("untrusted_content")),
+        ],
+        "the tickets read still count as untrusted content for anything that sends"
+    );
+
+    assert!(block_on(registry.dispatch_with_transport(
+        "mcp-zendesk",
+        "zendesk_tickets",
+        json!({ "operation": "search_tickets", "params": { "query": "a\u{E0073}" } }),
+        false,
+        false,
+        false,
+        CallContext {
+            conversation: Some("a"),
+            ..Default::default()
+        },
+    ))
+    .is_ok());
+    assert_eq!(
+        asked(),
+        [("search_tickets".into(), Some("hidden_text"))],
+        "a read still reaches the service, so hidden characters in it are shown first"
+    );
+
+    assert!(call(
+        "mcp-zendesk",
+        "zendesk_tickets",
+        "get_ticket",
+        Some("run-1")
+    )
+    .is_ok());
+    assert!(matches!(
+        call(
+            "mcp-zendesk",
+            "zendesk_tickets",
+            "add_public_comment",
+            Some("run-1")
+        ),
+        Err(ToolError::AccessDenied(_))
+    ));
+
+    registry.set_tool_policy("mcp-zendesk", "zendesk_tickets", ToolPolicy::Ask);
+    assert!(call("mcp-zendesk", "zendesk_tickets", "get_ticket", None).is_ok());
+    assert_eq!(
+        asked(),
+        [("get_ticket".into(), None)],
+        "a policy the user chose wins over the read list"
+    );
+    registry.set_tool_policy("mcp-zendesk", "zendesk_tickets", ToolPolicy::Disable);
+    assert!(matches!(
+        call("mcp-zendesk", "zendesk_tickets", "get_ticket", None),
+        Err(ToolError::ToolDisabled)
+    ));
+}
+
+#[derive(Default)]
 struct SavingHost(Mutex<Option<ConnectorState>>);
 
 impl RegistryHost for SavingHost {

@@ -1,6 +1,6 @@
 {
   "name": "lumo-desktop",
-  "version": "0.5.10",
+  "version": "0.5.11",
   "private": true,
   "license": "GPL-3.0-only",
   "scripts": {

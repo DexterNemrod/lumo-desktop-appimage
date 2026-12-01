@@ -68,10 +68,7 @@ fn a_page_cannot_loop_at_a_multibyte_character() {
             .unwrap(),
     );
     assert!(store
-        .read(
-            store.scope(),
-            &json!({"result_id":id,"offset":1,"limit":513})
-        )
+        .read(store.scope(), &json!({"result_id":id,"offset":1,"limit":1}))
         .is_err());
     assert!(store
         .read(store.scope(), &json!({"result_id":id,"offset":2}))
@@ -315,8 +312,8 @@ fn oversized_mcp_output_is_bounded_and_retrievable_without_running_the_tool_agai
             )
             .unwrap();
         let text = page.as_str().unwrap();
-        assert!(text.len() <= MAX_PAGE_BYTES);
         let (header, body) = text.split_once('\n').unwrap();
+        assert!(body.len() <= MAX_PAGE_BYTES);
         let meta: Value = serde_json::from_str(header).unwrap();
         reconstructed.push_str(body);
         if meta["next_offset"].is_null() {
@@ -393,4 +390,68 @@ fn invalid_offsets_and_unknown_references_are_errors() {
     assert!(store
         .read(store.scope(), &json!({"result_id":id,"limit":0}))
         .is_err());
+}
+
+#[test]
+fn page_limits_count_content_bytes_without_the_header() {
+    let store = store();
+    let original = json!("abcdefghij".repeat(4_000)).to_string();
+    let id = reference(
+        &store
+            .preview(
+                store.scope(),
+                "jira",
+                serde_json::from_str(&original).unwrap(),
+            )
+            .unwrap(),
+    );
+    for limit in [1, 300, 512, 513, 600, MAX_PAGE_BYTES, 999_999] {
+        let offset = 17;
+        let length = limit.min(MAX_PAGE_BYTES);
+        let page = store
+            .read(
+                store.scope(),
+                &json!({"result_id":id,"offset":offset,"limit":limit}),
+            )
+            .unwrap();
+        let (header, body) = page.as_str().unwrap().split_once('\n').unwrap();
+        let metadata: Value = serde_json::from_str(header).unwrap();
+        assert_eq!(body, &original[offset..offset + length]);
+        assert_eq!(
+            metadata,
+            json!({"result_id":id,"offset":offset,"next_offset":offset + length,"total_bytes":original.len()})
+        );
+    }
+    for offset in [original.len() - 71, original.len()] {
+        let page = store
+            .read(
+                store.scope(),
+                &json!({"result_id":id,"offset":offset,"limit":300}),
+            )
+            .unwrap();
+        let (header, body) = page.as_str().unwrap().split_once('\n').unwrap();
+        let metadata: Value = serde_json::from_str(header).unwrap();
+        assert_eq!(body, &original[offset..]);
+        assert_eq!(
+            metadata,
+            json!({"result_id":id,"offset":offset,"next_offset":null,"total_bytes":original.len()})
+        );
+    }
+}
+
+#[test]
+fn page_content_ends_on_a_utf8_boundary() {
+    let store = store();
+    let id = reference(
+        &store
+            .preview(store.scope(), "jira", json!("🦀".repeat(10_000)))
+            .unwrap(),
+    );
+    let page = store
+        .read(store.scope(), &json!({"result_id":id,"offset":1,"limit":6}))
+        .unwrap();
+    let (header, body) = page.as_str().unwrap().split_once('\n').unwrap();
+    let metadata: Value = serde_json::from_str(header).unwrap();
+    assert_eq!(body, "🦀");
+    assert_eq!(metadata["next_offset"], 5);
 }

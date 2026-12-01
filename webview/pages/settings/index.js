@@ -5,6 +5,7 @@ import {
     getFeaturedMcpServers,
     SETTINGS_CONNECTOR_TAB_PREFIX,
 } from '../../shared/connector-catalog';
+import { zendeskSubdomain } from '../../shared/zendesk';
 
     const invoke = (command, args) => {
         if (command === 'connect_connector') {
@@ -222,8 +223,6 @@ import {
         },
         'mcp-zendesk': {
             transport: 'stdio',
-            command: 'npx',
-            args: ['-y', '@fruggr/zendesk-mcp-server@3.3.0'],
             auth: 'none',
             subdomain: true,
             connectHint:
@@ -818,7 +817,9 @@ import {
         );
         const info = document.createElement('p');
         info.className = 'info';
-        info.textContent = 'Server is running. OAuth runs on the first Zendesk tool use.';
+        info.textContent = !subdomain || zendeskSubdomain(subdomain) === subdomain
+            ? 'Server is running. OAuth runs on the first Zendesk tool use.'
+            : 'This subdomain isn’t a plain name like “acme”, so Lumo asks before every Zendesk call. Remove Zendesk and connect it again with just the subdomain.';
         container.appendChild(info);
     }
 
@@ -2215,9 +2216,9 @@ import {
                     } else if (preset && preset.transport === 'stdio' && !connected) {
                         const env = {};
                         if (preset.subdomain) {
-                            const subdomain = document.getElementById('mcp-subdomain')?.value.trim();
+                            const subdomain = zendeskSubdomain(document.getElementById('mcp-subdomain')?.value || '');
                             if (!subdomain) {
-                                setModalMsg('Subdomain is required.', 'error');
+                                setModalMsg('Enter your Zendesk subdomain, for example “acme” for acme.zendesk.com.', 'error');
                                 return;
                             }
                             env.ZENDESK_SUBDOMAIN = subdomain;

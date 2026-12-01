@@ -64,6 +64,8 @@ pub struct FakeConnector {
     pub invoke_result: Mutex<Vec<Result<Value, ToolError>>>,
     /// Listed alongside `probe`; any other name is unknown to the registry.
     pub listed: Vec<String>,
+    /// Values of `operation` that [`Connector::reads_only`] accepts, for any tool.
+    pub read_operations: Vec<String>,
     pub vetted: bool,
     /// The policy every tool declares.
     pub declared: ToolPolicy,
@@ -85,6 +87,7 @@ impl FakeConnector {
             ensure_result: Mutex::new(Vec::new()),
             invoke_result: Mutex::new(Vec::new()),
             listed: Vec::new(),
+            read_operations: Vec::new(),
             vetted: true,
             declared: ToolPolicy::AutoApprove,
             revision: Arc::default(),
@@ -123,6 +126,13 @@ impl FakeConnector {
 
     pub fn listing(mut self, tools: &[&str]) -> Self {
         self.listed = tools.iter().map(|name| (*name).to_string()).collect();
+        self
+    }
+
+    /// Tools ask by default, as a stdio preset's hintless tools do, except for these operations.
+    pub fn reading(mut self, operations: &[&str]) -> Self {
+        self.read_operations = operations.iter().map(|op| (*op).to_string()).collect();
+        self.declared = ToolPolicy::Ask;
         self
     }
 
@@ -192,6 +202,13 @@ impl Connector for FakeConnector {
 
     fn request_url(&self, tool_name: &str, input: &Value) -> Option<RequestUrl> {
         builtin_request_url(&self.id, tool_name, input)
+    }
+
+    fn reads_only(&self, _tool_name: &str, input: &Value) -> bool {
+        input
+            .get("operation")
+            .and_then(Value::as_str)
+            .is_some_and(|op| self.read_operations.iter().any(|read| read == op))
     }
 
     async fn invoke(&self, _tool_name: &str, _input: Value) -> Result<Value, ToolError> {

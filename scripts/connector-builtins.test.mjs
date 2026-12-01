@@ -76,6 +76,8 @@ async function bridge({ desktop = true, signedIn = true, invokeError, connectors
                 if (command === 'get_tool_registry')
                     return signedIn ? [{ ...browser, enabled }, ...connectors] : [];
                 if (command === 'get_builtin_tools') return signedIn ? [reader] : [];
+                if (command === 'register_schedule_execution_context')
+                    return { connectionId: 'connection-1', runId: args.runId };
                 if (command === 'invoke_tool') {
                     if (invokeError) throw invokeError;
                     return { value: 'saved page' };
@@ -194,6 +196,39 @@ test('search keeps working after deferral switches off mid-conversation', async 
         (await call(window, 'tool_search__search_tools', { query: 'issue' })).content,
     );
     assert.equal(found.tools[0].name, 'mcp-github__createIssue');
+});
+const schedule = (window, connectorIds, readOnlyConnectorIds) =>
+    window.__TAURI__.external_tools.registerScheduleExecutionContext({
+        runId: 'run-1',
+        connectorIds,
+        readOnlyConnectorIds,
+        autoApprove: true,
+    });
+const advertisedTo = (window, run) =>
+    Array.from(window.__TAURI__.external_tools.getOpenAITools(run), (t) => t.function.name);
+test('a scheduled run is offered its attached connectors\' tools even when chats search for them', async () => {
+    const { window } = await bridge({ connectors: [luminance, github] });
+    assert.ok(advertised(window).includes('tool_search__search_tools'));
+    const run = await schedule(window, ['mcp-github']);
+    assert.deepEqual(advertisedTo(window, run), ['mcp-github__createIssue']);
+});
+test('a scheduled run with many tools searches only its attached connectors', async () => {
+    const { window } = await bridge({ connectors: [luminance, github] });
+    const run = await schedule(window, ['luminance']);
+    const tools = window.__TAURI__.external_tools.getOpenAITools(run);
+    assert.deepEqual(advertisedTo(window, run), ['tool_search__search_tools', 'tool_search__call_tool']);
+    assert.ok(!tools[0].function.description.includes('GitHub'));
+    const found = await window.__TAURI__.external_tools.executeToolCall(
+        { id: 'call-1', function: { name: 'tool_search__search_tools', arguments: '{"query":"issue"}' } },
+        run,
+    );
+    assert.ok(!found.content.includes('mcp-github'));
+});
+test('a read-only connector offers a scheduled run only its read-only tools', async () => {
+    const notes = service('mcp-notes', 'Notes', [{ name: 'read', read_only: true }, { name: 'write' }]);
+    const { window } = await bridge({ connectors: [notes] });
+    const run = await schedule(window, ['mcp-notes'], ['mcp-notes']);
+    assert.deepEqual(advertisedTo(window, run), ['mcp-notes__read']);
 });
 test('too many connector tools are left out and found through search', async () => {
     const { window, events } = await bridge({ connectors: [luminance, github] });
