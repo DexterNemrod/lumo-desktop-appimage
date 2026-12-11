@@ -31,7 +31,7 @@ computer and your tools, with your approval:
 |---|---|
 | macOS | Universal (Apple silicon and Intel) `.dmg` |
 | Windows | `.msi` and `-setup.exe` installer |
-| Linux | `.deb` and `.rpm`, for Ubuntu 22.04+ and Fedora 40+ |
+| Linux | `.AppImage`, `.deb` and `.rpm`, for Ubuntu 22.04+ and Fedora 40+ |
 
 ## Architecture
 
