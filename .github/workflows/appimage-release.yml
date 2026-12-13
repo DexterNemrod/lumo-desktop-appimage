@@ -101,5 +101,5 @@ jobs:
             gh release create "$TAG" \
               --title "Lumo Desktop ${{ steps.artifact.outputs.version }} (AppImage)" \
               --notes "Automated AppImage build of Lumo Desktop ${{ steps.artifact.outputs.version }} from branch \`${{ env.BRANCH }}\` (upstream ProtonLumo/lumo-desktop master)." \
-              --files "$FILE"
+              "$FILE"
           fi
