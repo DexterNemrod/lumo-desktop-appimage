@@ -58,6 +58,11 @@
       "rpm": {
         "depends": ["libc.so.6(GLIBC_2.35)(64bit)"],
         "recommends": ["gnome-keyring"]
+      },
+      "appimage": {
+        "files": {
+          "usr/lib/x86_64-linux-gnu/webkit2gtk-4.1": "/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1"
+        }
       }
     },
     "macOS": {
