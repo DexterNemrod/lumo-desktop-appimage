@@ -38,6 +38,7 @@
   },
   "bundle": {
     "active": true,
+    "targets": ["appimage", "deb", "rpm"],
     "publisher": "Proton AG",
     "icon": [
       "icons/32x32.png",
