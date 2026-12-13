@@ -16,6 +16,7 @@ env:
   LUMO_URL: https://lumo.proton.me
   APPIMAGE_EXTRACT_AND_RUN: "1"  # runners have no FUSE
   BRANCH: vibe/appimage-a6f28d
+  GH_REPO: ${{ github.repository }}  # gh must target the fork, not the upstream remote
 
 jobs:
   release:
