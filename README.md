@@ -11,6 +11,19 @@
 
 ---
 
+## Unofficial automated AppImage builds
+
+This fork automatically builds and publishes a Linux **AppImage** of Lumo Desktop:
+
+- A scheduled GitHub Actions workflow checks [ProtonLumo/lumo-desktop](https://github.com/ProtonLumo/lumo-desktop) daily (06:00 UTC) for upstream changes, merges them, builds the AppImage, and publishes it as a GitHub release tagged `appimage-v<version>`.
+- Download the latest build from the [Releases](https://github.com/DexterNemrod/lumo-desktop-appimage/releases) page.
+
+This repository is an automated packaging fork: the application source code is maintained by Proton in the
+original repository at [github.com/ProtonLumo/lumo-desktop](https://github.com/ProtonLumo/lumo-desktop).
+The AppImage automation in this fork was created with the help of **Mistral Large 4**.
+
+---
+
 Lumo Desktop wraps the Lumo web app in a native [Tauri](https://tauri.app) shell and gives it access to your
 computer and your tools, with your approval:
 
