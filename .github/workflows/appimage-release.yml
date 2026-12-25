@@ -47,7 +47,9 @@ jobs:
 
       - name: Stop if no update and not manually triggered
         if: steps.check.outputs.up_to_date == 'true' && github.event_name != 'workflow_dispatch'
-        run: echo "Nothing to do — fork is up to date with upstream."
+        run: |
+          echo "Nothing to do — fork is up to date with upstream."
+          exit 1
 
       - name: Merge upstream master into appimage branch
         if: steps.check.outputs.up_to_date == 'false'
@@ -58,6 +60,7 @@ jobs:
           git push origin ${{ env.BRANCH }}
 
       - name: Install build dependencies
+        if: steps.check.outputs.up_to_date == 'false' || github.event_name == 'workflow_dispatch'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -66,22 +69,27 @@ jobs:
             build-essential pkg-config
 
       - name: Setup Node.js 22
+        if: steps.check.outputs.up_to_date == 'false' || github.event_name == 'workflow_dispatch'
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
       - name: Setup Rust
+        if: steps.check.outputs.up_to_date == 'false' || github.event_name == 'workflow_dispatch'
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install JS deps and build webview
+        if: steps.check.outputs.up_to_date == 'false' || github.event_name == 'workflow_dispatch'
         run: |
           npm ci
           npm run build:webview
 
       - name: Build AppImage
+        if: steps.check.outputs.up_to_date == 'false' || github.event_name == 'workflow_dispatch'
         run: npx tauri build --bundles appimage
 
       - name: Collect artifact
+        if: steps.check.outputs.up_to_date == 'false' || github.event_name == 'workflow_dispatch'
         id: artifact
         run: |
           APPIMAGE=$(ls src-tauri/target/release/bundle/appimage/*.AppImage)
@@ -90,17 +98,29 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=appimage-v$VERSION" >> "$GITHUB_OUTPUT"
 
+      - name: Check if release already exists
+        if: steps.check.outputs.up_to_date == 'false' || github.event_name == 'workflow_dispatch'
+        id: release_check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.artifact.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release $TAG already exists. Skipping."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Release $TAG does not exist yet. Will create."
+          fi
+
       - name: Publish GitHub release
+        if: (steps.check.outputs.up_to_date == 'false' || github.event_name == 'workflow_dispatch') && steps.release_check.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.artifact.outputs.tag }}"
           FILE="${{ steps.artifact.outputs.path }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$FILE" --clobber
-          else
-            gh release create "$TAG" \
-              --title "Lumo Desktop ${{ steps.artifact.outputs.version }} (AppImage)" \
-              --notes "Automated AppImage build of Lumo Desktop ${{ steps.artifact.outputs.version }} from branch \`${{ env.BRANCH }}\` (upstream ProtonLumo/lumo-desktop master)." \
-              "$FILE"
-          fi
+          gh release create "$TAG" \
+            --title "Lumo Desktop ${{ steps.artifact.outputs.version }} (AppImage)" \
+            --notes "Automated AppImage build of Lumo Desktop ${{ steps.artifact.outputs.version }} from branch \`${{ env.BRANCH }}\` (upstream ProtonLumo/lumo-desktop master)." \
+            "$FILE"
